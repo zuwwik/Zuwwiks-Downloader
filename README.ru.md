@@ -15,3 +15,5 @@
 ```
 
 [Требования к сборке, Nix и пакеты](docs/packages.md)
+
+[Лицензия MIT](LICENSE) · [Лицензии зависимостей](THIRD_PARTY_NOTICES.md)

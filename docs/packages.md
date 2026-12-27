@@ -25,6 +25,4 @@ Install JDK 17+, SDK 37, NDK r28b, the `aarch64-linux-android` Rust target, Pyth
 
 ## Third-party components
 
-Python packages retain the notices distributed in their wheels. Android packages include FFmpeg and WebP. The Termux WebP copyright notice is stored in the runtime archive. Before distributing binaries, include the license notices and provide the corresponding source for the specific FFmpeg build. [FFmpeg license information](https://ffmpeg.org/legal.html), [Android runtime source](https://github.com/yausername/youtubedl-android), [Termux WebP recipe](https://github.com/termux/termux-packages/tree/master/packages/libwebp).
-
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) · [gallery-dl](https://github.com/mikf/gallery-dl) · [yt-dlp-ejs](https://github.com/yt-dlp/ejs) · [QuickJS-NG](https://github.com/quickjs-ng/quickjs) · [Material Symbols](https://github.com/google/material-design-icons)
+The licenses and source locations for packaged components are listed in the [third-party notices](../THIRD_PARTY_NOTICES.md).

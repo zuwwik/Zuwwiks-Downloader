@@ -15,3 +15,5 @@
 ```
 
 [Вимоги до збирання, Nix і пакунки](docs/packages.md)
+
+[Ліцензія MIT](LICENSE) · [Ліцензії залежностей](THIRD_PARTY_NOTICES.md)

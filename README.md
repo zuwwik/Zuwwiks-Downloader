@@ -15,3 +15,5 @@ Paste or share a link, then choose the format, quality and output folder.
 ```
 
 [Build requirements, Nix and packages](docs/packages.md)
+
+[MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

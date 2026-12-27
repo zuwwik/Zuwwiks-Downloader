@@ -2,12 +2,18 @@ name: Linux packages
 
 on:
   workflow_dispatch:
+    inputs:
+      nix_only:
+        description: Run only the Nix package check
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: '!inputs.nix_only'
     strategy:
       fail-fast: false
       matrix:
@@ -40,3 +46,19 @@ jobs:
           name: linux-${{ matrix.runner }}-${{ matrix.libc }}
           path: build/packages/*.tar.xz
           if-no-files-found: error
+
+  nix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and launch on Nix
+        run: |
+          docker run --rm -v "$PWD:/src:ro" nixos/nix:2.36.0@sha256:9b6a776642088021e9251e7cdb47988747008178ca2f7398cb3e1b365bde3372 sh -eu -c '
+            package=$(nix --extra-experimental-features "nix-command flakes" build --no-link --no-write-lock-file --print-out-paths path:/src)
+            status=0
+            QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 5 "$package/bin/zuwwiks-downloader" || status=$?
+            test "$status" -eq 124
+          '

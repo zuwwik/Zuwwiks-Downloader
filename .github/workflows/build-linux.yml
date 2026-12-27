@@ -43,6 +43,12 @@ jobs:
             ./tools/build-desktop.sh
             ./tools/package-linux.sh
           '
+      - name: Check Qt relocations
+        run: |
+          readelf -rW build/desktop/bin/zuwwiks-downloader > "$RUNNER_TEMP/relocations.txt"
+          if grep 'COPY.*staticMetaObject' "$RUNNER_TEMP/relocations.txt"; then
+            exit 1
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: linux-${{ matrix.runner }}-${{ matrix.libc }}

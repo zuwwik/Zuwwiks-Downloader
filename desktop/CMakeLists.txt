@@ -37,6 +37,8 @@ add_custom_command(OUTPUT "${RUST_LIBRARY}"
     VERBATIM)
 add_custom_target(rust_core DEPENDS "${RUST_LIBRARY}")
 qt_add_executable(zuwwiks-downloader main.cpp backend.cpp backend.h)
+# Use GOT references for Qt data symbols across distro Qt builds.
+target_compile_options(zuwwiks-downloader PRIVATE -fPIC)
 add_dependencies(zuwwiks-downloader rust_core)
 target_link_libraries(zuwwiks-downloader PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Gui Qt6::DBus "${RUST_LIBRARY}" dl pthread m)
 if(ZUWWIKS_STATIC_QT)

@@ -1,0 +1,11 @@
+{
+  "version": "9.1-1",
+  "builds": {
+    "x86_64": {
+      "sha256": "9c0dcdf3403b0b4f03b58463c96b1d58f97180a75fc6dd29637b6c06e30d2fbf"
+    },
+    "aarch64": {
+      "sha256": "3a8b082ffb5f8e61937bda49bafe625c8a7221a4afb5d0fc2b6c9dd8578506a1"
+    }
+  }
+}

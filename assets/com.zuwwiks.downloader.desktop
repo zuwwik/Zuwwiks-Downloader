@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Zuwwiks Downloader
+Comment=Download videos, music and images
+Exec=zuwwiks-downloader
+Icon=com.zuwwiks.downloader
+Terminal=false
+Type=Application
+Categories=Network;FileTransfer;AudioVideo;
+StartupNotify=true

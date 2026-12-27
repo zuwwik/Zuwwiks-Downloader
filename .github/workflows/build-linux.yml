@@ -1,0 +1,42 @@
+name: Linux packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        libc: [glibc, musl]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build on Debian
+        if: matrix.libc == 'glibc'
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src rust:1.95-trixie bash -ec '
+            apt-get update
+            apt-get install -y --no-install-recommends ca-certificates curl g++ cmake ninja-build python3 file binutils xz-utils ffmpeg nodejs qt6-base-dev qt6-declarative-dev qt6-wayland qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtquick-window
+            cargo test --workspace --locked
+            ./tools/build-desktop.sh
+            ./tools/package-linux.sh
+          '
+      - name: Build on Alpine
+        if: matrix.libc == 'musl'
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src rust:1.95-alpine3.23 sh -ec '
+            apk add bash ca-certificates curl g++ cmake ninja python3 file binutils xz ffmpeg nodejs qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwayland
+            cargo test --workspace --locked
+            ./tools/build-desktop.sh
+            ./tools/package-linux.sh
+          '
+      - uses: actions/upload-artifact@v6
+        with:
+          name: linux-${{ matrix.runner }}-${{ matrix.libc }}
+          path: build/packages/*.tar.xz
+          if-no-files-found: error

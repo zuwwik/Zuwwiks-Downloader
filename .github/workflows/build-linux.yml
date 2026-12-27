@@ -38,6 +38,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src rust:1.95-alpine3.23 sh -ec '
             apk add bash ca-certificates curl g++ cmake ninja python3 file binutils xz ffmpeg nodejs qt6-qtbase-dev qt6-qtdeclarative-dev qt6-qtwayland
+            export RUSTFLAGS="-C target-feature=-crt-static"
             cargo test --workspace --locked
             ./tools/build-desktop.sh
             ./tools/package-linux.sh

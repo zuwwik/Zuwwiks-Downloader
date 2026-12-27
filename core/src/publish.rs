@@ -53,28 +53,34 @@ fn place(source: &Path, target: &Path) -> std::io::Result<()> {
                 Some(libc::EOPNOTSUPP | libc::EPERM | libc::ENOSYS)
             ) =>
         {
-            let c_path = |path: &Path| {
-                CString::new(path.as_os_str().as_bytes())
-                    .map_err(|_| std::io::Error::from(ErrorKind::InvalidInput))
-            };
-            let source = c_path(source)?;
-            let target = c_path(target)?;
-            let status = unsafe {
-                libc::renameat2(
-                    libc::AT_FDCWD,
-                    source.as_ptr(),
-                    libc::AT_FDCWD,
-                    target.as_ptr(),
-                    libc::RENAME_NOREPLACE,
-                )
-            };
-            if status == 0 {
-                Ok(())
-            } else {
-                Err(std::io::Error::last_os_error())
-            }
+            rename_noreplace(source, target)
         }
         Err(error) => Err(error),
+    }
+}
+
+fn rename_noreplace(source: &Path, target: &Path) -> std::io::Result<()> {
+    let c_path = |path: &Path| {
+        CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| std::io::Error::from(ErrorKind::InvalidInput))
+    };
+    let source = c_path(source)?;
+    let target = c_path(target)?;
+    // The libc wrapper may be unavailable in a musl toolchain.
+    let status = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            source.as_ptr(),
+            libc::AT_FDCWD,
+            target.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if status == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
     }
 }
 
@@ -158,6 +164,31 @@ pub fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rename_fallback_keeps_an_existing_destination() {
+        let root = std::env::temp_dir().join(format!(
+            "zuwwiks-rename-{}-{}",
+            std::process::id(),
+            crate::now_id()
+        ));
+        fs::create_dir(&root).unwrap();
+        let source = root.join("new.mp4");
+        let target = root.join("saved.mp4");
+        fs::write(&source, b"new").unwrap();
+        fs::write(&target, b"saved").unwrap();
+        assert_eq!(
+            rename_noreplace(&source, &target).unwrap_err().kind(),
+            ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"saved");
+        assert!(source.is_file());
+        fs::remove_file(&target).unwrap();
+        rename_noreplace(&source, &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"new");
+        assert!(!source.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn flattens_files_without_overwriting_and_recovers_the_same_paths() {

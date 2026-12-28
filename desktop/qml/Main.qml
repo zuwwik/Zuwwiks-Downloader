@@ -142,7 +142,7 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
         Rectangle {
-            Layout.preferredWidth: wide ? 218 : 96
+            Layout.preferredWidth: wide ? 232 : 96
             Layout.fillHeight: true
             color: colors.surface_container_low
             ScrollView {
@@ -177,6 +177,7 @@ ApplicationWindow {
                         text: wide ? qsTr("Новая ссылка") : ""
                         Accessible.name: qsTr("Новая ссылка")
                         glyph: "add"
+                        leadingGlyph: wide
                         Layout.fillWidth: true
                         implicitHeight: shortWindow ? 44 : 55
                         onClicked: { page = 0; urlField.text = ""; backend.invoke({op:"clear_probe"}); urlField.forceActiveFocus() }
@@ -189,6 +190,7 @@ ApplicationWindow {
                             required property string modelData
                             colors: window.colors
                             glyph: ["home", "download", "history", "settings", "logs"][index]
+                            leadingGlyph: wide
                             text: wide ? modelData : ""
                             Accessible.name: modelData
                             tone: "text"
@@ -572,7 +574,18 @@ ApplicationWindow {
                                 onDeleteRequested: (jobId, path) => confirmDelete(jobId, path)
                             }
                         }
-                        SettingsPage { backend: window.backend; colors: window.colors }
+                        Loader {
+                            id: settingsLoader
+                            active: false
+                            asynchronous: true
+                            sourceComponent: SettingsPage { backend: window.backend; colors: window.colors }
+                            Connections {
+                                target: window
+                                function onPageChanged() {
+                                    if (window.page === 3) settingsLoader.active = true
+                                }
+                            }
+                        }
                         LogsPage { backend: window.backend; colors: window.colors }
                     }
                 }

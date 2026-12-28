@@ -1,3 +1,4 @@
 HSLcom/zuwwiks/downloader/MainActivity;->onCreate(Landroid/os/Bundle;)V
 HPLcom/zuwwiks/downloader/MainActivityKt;->**(**)**
 HPLcom/zuwwiks/downloader/MainActivityKt$**;->invoke(**)**
+HPLcom/zuwwiks/downloader/SettingsPageKt;->SettingsPage(**)**

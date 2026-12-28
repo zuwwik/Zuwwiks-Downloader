@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -55,7 +56,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URL
 import java.net.HttpURLConnection
@@ -182,15 +182,19 @@ private fun DownloaderScreen(core: CoreRepository, state: JSONObject, sharedLink
     val error by core.error.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var page by rememberSaveable { mutableIntStateOf(0) }
+    var settingsSection by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var direction by remember { mutableIntStateOf(0) }
     val pageStates = rememberSaveableStateHolder()
     val slide = remember(page) { Animatable(direction.toFloat()) }
     val navigate: (Int) -> Unit = { target ->
+        if (target == 3) settingsSection = null
         if (target != page) {
             direction = target.compareTo(page)
             page = target
         }
     }
+    val currentSection = settingsSection.takeIf { page == 3 }
+    BackHandler(enabled = currentSection != null) { settingsSection = null }
     LaunchedEffect(slide) {
         if (slide.value != 0f) slide.animateTo(0f, tween(150, easing = FastOutSlowInEasing))
     }
@@ -240,9 +244,15 @@ private fun DownloaderScreen(core: CoreRepository, state: JSONObject, sharedLink
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(if (page == 0) "Zuwwiks Downloader" else pageNames[page],
+                        Text(currentSection?.let { tr(it.title) }
+                            ?: if (page == 0) "Zuwwiks Downloader" else pageNames[page],
                             modifier = Modifier.graphicsLayer { translationX = slide.value * 18.dp.toPx() },
                             fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    navigationIcon = {
+                        if (currentSection != null) IconButton(onClick = { settingsSection = null }) {
+                            Icon(painterResource(R.drawable.ic_back), tr("Назад"))
+                        }
                     },
                     actions = {
                         IconButton(onClick = { navigate(1) }) {
@@ -310,7 +320,8 @@ private fun DownloaderScreen(core: CoreRepository, state: JSONObject, sharedLink
                                 }
                             )
                             1, 2 -> DownloadsPage(core, jobs, page == 2)
-                            3 -> SettingsPage(core, state.obj("settings"), state.optJSONArray("sources"), state.optJSONArray("accounts"))
+                            3 -> SettingsPage(core, state.obj("settings"), state.optJSONArray("sources"),
+                                state.optJSONArray("accounts"), currentSection) { settingsSection = it }
                             4 -> LogsPage(core, state.optLong("log_revision"), state.obj("settings").text("language"))
                         }
                     }
@@ -539,7 +550,7 @@ private fun MediaOptions(media: JSONObject, auth: Boolean, enqueue: (JSONObject)
 }
 
 @Composable
-private fun ChoiceGroup(content: @Composable FlowRowScope.() -> Unit) {
+internal fun ChoiceGroup(content: @Composable FlowRowScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth < 280.dp || LocalDensity.current.fontScale > 1.25f) 1 else 2
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -548,7 +559,7 @@ private fun ChoiceGroup(content: @Composable FlowRowScope.() -> Unit) {
 }
 
 @Composable
-private fun Choice(label: String, values: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+internal fun Choice(label: String, values: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -859,145 +870,4 @@ private fun ConfirmFileDeletion(onDismiss: () -> Unit, onConfirm: () -> Unit, na
         confirmButton = { TextButton(onClick = onConfirm) { Text(tr("Удалить файл")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )
-}
-
-@Composable
-private fun SettingsPage(core: CoreRepository, settings: JSONObject, sourceArray: JSONArray?, accountArray: JSONArray?) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val sources = remember(sourceArray) {
-        (0 until (sourceArray?.length() ?: 0)).mapNotNull { index ->
-            sourceArray?.optJSONArray(index)?.let { it.optString(0) to it.optString(1) }
-        }
-    }
-    var sourceIndex by rememberSaveable { mutableIntStateOf(0) }
-    var kindIndex by rememberSaveable { mutableIntStateOf(0) }
-    val source = sources.getOrNull(sourceIndex - 1)?.first
-    val kind = listOf("", "video", "audio", "image")[kindIndex]
-    val folderKey = when {
-        source != null -> "source/$source" + if (kind.isNotEmpty()) "/$kind" else ""
-        kind.isNotEmpty() -> "kind/$kind"
-        else -> "default"
-    }
-    var pendingRule by rememberSaveable { mutableStateOf("") }
-    val treePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null && pendingRule.isNotBlank()) {
-            val rule = pendingRule
-            scope.launch { core.chooseFolder(rule, uri) }
-        }
-        pendingRule = ""
-    }
-    val colors = MaterialTheme.colorScheme
-    val accounts = remember(accountArray) { accountArray?.objects().orEmpty() }
-    var accountIndex by rememberSaveable { mutableIntStateOf(0) }
-    val account = accounts.getOrNull(accountIndex)
-    var pendingAccount by rememberSaveable { mutableStateOf("") }
-    val cookiePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val source = pendingAccount
-        pendingAccount = ""
-        if (uri != null && source.isNotEmpty()) scope.launch { core.importCookies(uri, source) }
-    }
-    fun update(vararg values: Pair<String, Any>) {
-        val objectValue = JSONObject()
-        values.forEach { (key, value) -> objectValue.put(key, value) }
-        scope.launch { core.command("settings", "values" to objectValue) }
-    }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)) {
-        Text(tr("Внешний вид"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(tr("Тема"), style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    listOf("system" to tr("Система"), "light" to tr("Светлая"), "dark" to tr("Тёмная")).forEach { (key, value) ->
-                        FilterChip(settings.text("theme") == key, { update("theme" to key) }, { Text(value) })
-                    }
-                }
-                val languages = listOf("system", "en", "ru", "uk")
-                Choice(tr("Язык приложения"), listOf(tr("Системный"), "English", "Русский", "Українська"),
-                    languages.indexOf(settings.text("language")).coerceAtLeast(0), Modifier.fillMaxWidth()) {
-                    update("language" to languages[it])
-                }
-                Text(tr("Monet · цветовая палитра"), style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    listOf("system" to tr("Обои"), "#6556a6" to tr("Лаванда"), "#386a58" to tr("Мята"), "#a55732" to tr("Персик"), "#3f6590" to tr("Океан")).forEach { (key, label) ->
-                        FilterChip(settings.text("accent") == key, { update("accent" to key) }, { Text(label) })
-                    }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(colors.primary, colors.secondary, colors.tertiary, colors.primaryContainer, colors.surfaceContainerHighest).forEach {
-                        Box(Modifier.size(39.dp).clip(RoundedCornerShape(15.dp)).background(it))
-                    }
-                }
-            }
-        }
-        Text(tr("Загрузки"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Только Wi-Fi"), style = MaterialTheme.typography.titleMedium)
-                        Text(tr("Ожидать беспроводную сеть"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    }
-                    Switch(settings.optBoolean("wifi_only"), { update("wifi_only" to it) })
-                }
-                Choice(tr("Параллельные загрузки"), listOf("1", "2", "3"), settings.optInt("parallel", 2) - 1, Modifier.fillMaxWidth()) { update("parallel" to it + 1) }
-                val rates = listOf(0, 512, 1024, 2048, 5120, 10240)
-                Choice(tr("Ограничение скорости"), rates.map { if (it == 0) tr("Без ограничения") else tr("%1 КБ/с", it) },
-                    rates.indexOf(settings.optInt("rate")).coerceAtLeast(0), Modifier.fillMaxWidth()) { update("rate" to rates[it]) }
-                Text(tr("Папки сохранения"), style = MaterialTheme.typography.titleMedium)
-                ChoiceGroup {
-                    Choice(tr("Источник"), listOf(tr("Все источники")) + sources.map { it.second }, sourceIndex, Modifier.weight(1f)) { sourceIndex = it }
-                    Choice(tr("Тип"), listOf(tr("Все типы"), tr("Видео"), tr("Аудио"), tr("Фото")), kindIndex, Modifier.weight(1f)) { kindIndex = it }
-                }
-                val folder = settings.obj("folders").text(folderKey)
-                val folderLabel = if (folder.isBlank()) {
-                    if (folderKey == "default") "Downloads/Zuwwiks Downloader" else tr("По общему правилу")
-                } else runCatching { android.provider.DocumentsContract.getTreeDocumentId(Uri.parse(folder)) }.getOrDefault(folder)
-                Text(folderLabel, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { pendingRule = folderKey; treePicker.launch(null) }) { Text(tr("Выбрать папку")) }
-                    if (folder.isNotBlank()) TextButton(onClick = {
-                        scope.launch { core.command("folder", "key" to folderKey, "path" to "") }
-                    }) { Text(tr("Сбросить")) }
-                }
-                Text(tr("Приоритет папок: источник и тип, источник, тип, общая папка."),
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
-        }
-        Text(tr("Аккаунты"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Choice(tr("Источник"), accounts.map { it.text("label") }, accountIndex, Modifier.fillMaxWidth()) { accountIndex = it }
-                val connected = account?.optBoolean("connected") == true
-                Text(if (connected) tr("Сессия добавлена") else tr("Без аккаунта"),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(tr("Войдите на сайте и импортируйте cookies.txt выбранного сервиса."),
-                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = { account?.let { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it.text("url")))) } },
-                    enabled = account != null, modifier = Modifier.fillMaxWidth()) { Text(tr("Открыть сайт")) }
-                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies"))) }) { Text(tr("Как экспортировать cookies")) }
-                FilledTonalButton(onClick = {
-                    pendingAccount = account?.text("id").orEmpty()
-                    cookiePicker.launch(arrayOf("text/plain", "application/octet-stream", "*/*"))
-                }, enabled = account != null, modifier = Modifier.fillMaxWidth()) { Text(tr("Импорт cookies")) }
-                if (connected) TextButton(onClick = {
-                    scope.launch { core.command("remove_cookies", "source" to account.text("id")) }
-                }) { Text(tr("Отключить")) }
-            }
-        }
-        Text(tr("Поддерживаемые источники"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerLow) {
-            FlowRow(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                sources.forEach { (_, name) ->
-                    Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(16.dp)) {
-                        Text(name, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                    }
-                }
-            }
-        }
-        Text("Zuwwiks Downloader  •  ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-    }
 }

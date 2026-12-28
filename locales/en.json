@@ -1,4 +1,8 @@
 {
+  "Назад": "Back",
+  "Тема, язык и цвета": "Theme, language and colors",
+  "Сеть, скорость и очередь": "Network, speed and queue",
+  "Общая папка и правила": "Default folder and rules",
   "Логи": "Logs",
   "Скопировать логи": "Copy logs",
   "Пока нет записей за этот сеанс": "No entries in this session yet",

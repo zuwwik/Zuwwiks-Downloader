@@ -26,8 +26,18 @@ export AR_aarch64_linux_android="$ndk_bin/llvm-ar"
 if [[ -n "${ZUWWIKS_RUST_SYSROOT:-}" ]]; then
     export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="--sysroot $ZUWWIKS_RUST_SYSROOT"
 fi
-cargo build --release --locked --target aarch64-linux-android -p zuwwiks-core
-install -m 755 "$CARGO_TARGET_DIR/aarch64-linux-android/release/libzuwwiks_core.so" android/app/src/main/jniLibs/arm64-v8a/
+# Set the ELF alignment on the Rust library independently of the NDK defaults.
+cargo rustc --release --locked --target aarch64-linux-android -p zuwwiks-core -- \
+    -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384
+core_library="$CARGO_TARGET_DIR/aarch64-linux-android/release/libzuwwiks_core.so"
+program_headers="$("$ndk_bin/llvm-readelf" -lW "$core_library")"
+while read -r segment fields; do
+    if [[ "$segment" == LOAD ]] && (( ${fields##* } < 16384 )); then
+        echo 'The Rust Android library requires 16 KiB ELF load alignment.' >&2
+        exit 1
+    fi
+done <<< "$program_headers"
+install -m 755 "$core_library" android/app/src/main/jniLibs/arm64-v8a/
 if [[ "$packages" == true ]]; then
     android/gradlew -p android :app:assembleRelease :app:assembleDebug
 else

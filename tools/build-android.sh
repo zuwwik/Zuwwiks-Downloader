@@ -3,6 +3,12 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
+packages=false
+if [[ "${1:-}" == --packages ]]; then
+    packages=true
+    shift
+fi
+
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 ndk="${ANDROID_NDK_HOME:-$sdk/ndk/28.2.13676358}"
 ndk_bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -22,6 +28,10 @@ if [[ -n "${ZUWWIKS_RUST_SYSROOT:-}" ]]; then
 fi
 cargo build --release --locked --target aarch64-linux-android -p zuwwiks-core
 install -m 755 "$CARGO_TARGET_DIR/aarch64-linux-android/release/libzuwwiks_core.so" android/app/src/main/jniLibs/arm64-v8a/
-android/gradlew -p android :app:assembleLocalRelease
-mkdir -p build/android
-cp android/app/build/outputs/apk/localRelease/app-localRelease.apk build/android/zuwwiks-downloader.apk
+if [[ "$packages" == true ]]; then
+    android/gradlew -p android :app:assembleRelease :app:assembleDebug
+else
+    android/gradlew -p android :app:assembleLocalRelease
+    mkdir -p build/android
+    cp android/app/build/outputs/apk/localRelease/app-localRelease.apk build/android/zuwwiks-downloader.apk
+fi

@@ -18,7 +18,7 @@
         in {
           default = pkgs.stdenv.mkDerivation {
             pname = "zuwwiks-downloader";
-            version = "0.3.5";
+            version = "0.3.6";
             src = self;
             cargoDeps = pkgs.rustPlatform.importCargoLock { lockFile = ./Cargo.lock; };
             nativeBuildInputs = with pkgs; [

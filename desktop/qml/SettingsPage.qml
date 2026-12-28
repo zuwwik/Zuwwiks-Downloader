@@ -59,7 +59,9 @@ ScrollView {
                 anchors.margins: 20
                 spacing: 14
                 Label { text: qsTr("Тема"); color: colors.on_surface; font.pixelSize: 15; font.weight: Font.Medium }
-                RowLayout {
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 8
                     Repeater {
                         model: [qsTr("Система"), qsTr("Светлая"), qsTr("Тёмная")]
                         MButton {
@@ -111,6 +113,7 @@ ScrollView {
                 spacing: 14
                 Label { text: qsTr("Папки сохранения"); color: colors.on_surface; font.pixelSize: 17; font.weight: Font.DemiBold }
                 RowLayout {
+                    Layout.fillWidth: true
                     MChoice {
                         id: sourceChoice
                         colors: root.colors
@@ -126,11 +129,14 @@ ScrollView {
                         currentIndex: 0
                     }
                 }
-                RowLayout {
-                    Label {
-                        text: settings.folders?.[root.folderKey] || (root.folderKey === "default" ? settings.output || "" : qsTr("По общему правилу"))
-                        color: colors.on_surface_variant; elide: Text.ElideMiddle; Layout.fillWidth: true
-                    }
+                Label {
+                    text: settings.folders?.[root.folderKey] || (root.folderKey === "default" ? settings.output || "" : qsTr("По общему правилу"))
+                    color: colors.on_surface_variant; elide: Text.ElideMiddle; Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 8
                     MButton { colors: root.colors; text: qsTr("Выбрать папку"); tone: "tonal"; onClicked: folderDialog.open() }
                     MButton {
                         colors: root.colors
@@ -208,7 +214,9 @@ ScrollView {
                 }
                 MButton { colors: root.colors; text: qsTr("Как экспортировать cookies"); tone: "text"; onClicked: backend.openPath("https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies") }
                 Label { text: qsTr("Импорт напрямую из браузера"); color: colors.on_surface_variant; font.pixelSize: 13 }
-                RowLayout {
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width >= 400 ? 2 : 1
                     MChoice {
                         id: browserChoice
                         colors: root.colors
@@ -231,7 +239,7 @@ ScrollView {
 
             }
         }
-        Label { text: qsTr("Поддерживаемые источники"); font.pixelSize: 22; font.weight: Font.DemiBold; color: colors.on_surface }
+        Label { text: qsTr("Поддерживаемые источники"); font.pixelSize: 22; font.weight: Font.DemiBold; color: colors.on_surface; Layout.fillWidth: true; wrapMode: Text.Wrap }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: sourceChips.implicitHeight + 40

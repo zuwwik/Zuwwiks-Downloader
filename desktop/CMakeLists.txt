@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(ZuwwiksDownloader VERSION 0.3.5 LANGUAGES CXX)
+project(ZuwwiksDownloader VERSION 0.3.6 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(ZUWWIKS_BUNDLE_QT "Install Qt libraries and QML modules with the application" OFF)
@@ -59,6 +59,7 @@ qt_add_qml_module(zuwwiks-downloader
         qml/JobCard.qml
         qml/JobList.qml
         qml/SettingsPage.qml
+        qml/LogsPage.qml
     SOURCES joblistmodel.cpp joblistmodel.h
     RESOURCES ../assets/icon.svg ../assets/material-symbols-rounded.ttf ../locales/en.json ../locales/uk.json
 )

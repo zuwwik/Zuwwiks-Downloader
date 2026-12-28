@@ -169,7 +169,8 @@ private fun DownloaderTheme(settings: JSONObject, core: CoreRepository, content:
     MaterialExpressiveTheme(colorScheme = colorScheme, motionScheme = motion, content = content)
 }
 
-private val pageIcons = listOf(R.drawable.ic_home, R.drawable.ic_downloads, R.drawable.ic_history, R.drawable.ic_settings)
+private val pageIcons = listOf(R.drawable.ic_home, R.drawable.ic_downloads, R.drawable.ic_history,
+    R.drawable.ic_settings, R.drawable.ic_logs)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -205,7 +206,7 @@ private fun DownloaderScreen(core: CoreRepository, state: JSONObject, sharedLink
             }
         }
     }
-    val pageNames = listOf(tr("Главная"), tr("Загрузки"), tr("История"), tr("Настройки"))
+    val pageNames = listOf(tr("Главная"), tr("Загрузки"), tr("История"), tr("Настройки"), tr("Логи"))
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val requestNotificationPermission = {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -233,6 +234,7 @@ private fun DownloaderScreen(core: CoreRepository, state: JSONObject, sharedLink
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val tablet = maxWidth >= 700.dp
+        val showLabels = maxWidth >= 490.dp && LocalDensity.current.fontScale <= 1.15f
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             topBar = {
@@ -240,7 +242,7 @@ private fun DownloaderScreen(core: CoreRepository, state: JSONObject, sharedLink
                     title = {
                         Text(if (page == 0) "Zuwwiks Downloader" else pageNames[page],
                             modifier = Modifier.graphicsLayer { translationX = slide.value * 18.dp.toPx() },
-                            fontWeight = FontWeight.SemiBold)
+                            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     actions = {
                         IconButton(onClick = { navigate(1) }) {
@@ -257,16 +259,20 @@ private fun DownloaderScreen(core: CoreRepository, state: JSONObject, sharedLink
                 if (!tablet) NavigationBar {
                     pageNames.forEachIndexed { index, label ->
                         NavigationBarItem(selected = page == index, onClick = { navigate(index) },
-                            icon = { Icon(painterResource(pageIcons[index]), label) }, label = { Text(label) })
+                            icon = { Icon(painterResource(pageIcons[index]), if (showLabels) null else label) },
+                            label = if (showLabels) {{ Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }} else null)
                     }
                 }
             }
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding)) {
                 if (tablet) NavigationRail {
-                    pageNames.forEachIndexed { index, label ->
-                        NavigationRailItem(selected = page == index, onClick = { navigate(index) },
-                            icon = { Icon(painterResource(pageIcons[index]), label) }, label = { Text(label) })
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        pageNames.forEachIndexed { index, label ->
+                            NavigationRailItem(selected = page == index, onClick = { navigate(index) },
+                                icon = { Icon(painterResource(pageIcons[index]), if (showLabels) null else label) },
+                                label = if (showLabels) {{ Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }} else null)
+                        }
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -305,6 +311,7 @@ private fun DownloaderScreen(core: CoreRepository, state: JSONObject, sharedLink
                             )
                             1, 2 -> DownloadsPage(core, jobs, page == 2)
                             3 -> SettingsPage(core, state.obj("settings"), state.optJSONArray("sources"), state.optJSONArray("accounts"))
+                            4 -> LogsPage(core, state.optLong("log_revision"), state.obj("settings").text("language"))
                         }
                     }
                 }
@@ -355,7 +362,7 @@ private fun HomePage(
                         }
                     }
                     Button(onClick = analyze, enabled = link.isNotBlank() && probe.text("state") != "loading",
-                        modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                         Text(if (probe.text("state") == "loading") tr("Анализ…") else tr("Анализировать"))
                     }
                 }
@@ -424,6 +431,7 @@ private fun MediaOptions(media: JSONObject, auth: Boolean, enqueue: (JSONObject)
     var collection by rememberSaveable { mutableStateOf(true) }
     val canSaveCover = kind != "image" && kind != "spotify" &&
         (media.text("thumbnail").isNotBlank() || media.optInt("count") > 1 || kind == "playlist")
+    val audioPreviewOnly = media.optBoolean("audio_preview_only")
     val canEmbed = !media.optBoolean("gallery_video") && format !in listOf("aac", "wav", "webm")
     fun download(previewOnly: Boolean) {
         enqueue(JSONObject().put("mode", if (previewOnly) "thumbnail" else mode)
@@ -442,7 +450,8 @@ private fun MediaOptions(media: JSONObject, auth: Boolean, enqueue: (JSONObject)
     Surface(color = colors.surfaceContainerLow, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(19.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                Thumbnail(media.text("thumbnail"), mode, 100.dp, 80.dp)
+                val thumbnailWidth = if (LocalConfiguration.current.screenWidthDp < 350) 64.dp else 100.dp
+                Thumbnail(media.text("thumbnail"), mode, thumbnailWidth, 80.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(media.text("source"), style = MaterialTheme.typography.labelMedium, color = colors.primary)
                     Text(media.text("title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
@@ -461,12 +470,11 @@ private fun MediaOptions(media: JSONObject, auth: Boolean, enqueue: (JSONObject)
                 }
             }
             if (kind == "spotify") {
-                Text(tr("Ссылка Spotify показывает сведения. Для загрузки вставьте ссылку на доступный источник."), color = colors.onSurfaceVariant)
+                Text(tr("Офлайн-прослушивание музыки доступно в приложении Spotify с Premium."), color = colors.onSurfaceVariant)
                 OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(media.text("url")))) },
                     modifier = Modifier.fillMaxWidth()) { Text(tr("Открыть Spotify")) }
-                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(media.text("title"))))) },
-                    modifier = Modifier.fillMaxWidth()) { Text(tr("Найти на YouTube")) }
+            } else if (audioPreviewOnly) {
+                Text(tr("SoundCloud предоставляет только отрывок этого трека."), color = colors.onSurfaceVariant)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val modes = when (kind) { "image" -> listOf("image" to tr("Фото")); "audio" -> listOf("audio" to tr("Аудио")); else -> listOf("video" to tr("Видео"), "audio" to tr("Аудио")) }
@@ -475,7 +483,7 @@ private fun MediaOptions(media: JSONObject, auth: Boolean, enqueue: (JSONObject)
                             label = { Text(label) }, modifier = Modifier.weight(1f))
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ChoiceGroup {
                     Choice(tr("Формат"), formats.map { if (it == "original") tr("Оригинал") else it.uppercase() },
                         formats.indexOf(format).coerceAtLeast(0), Modifier.weight(1f)) { format = formats[it]; bitrate = 0 }
                     when (mode) {
@@ -497,14 +505,14 @@ private fun MediaOptions(media: JSONObject, auth: Boolean, enqueue: (JSONObject)
                 if (mode == "video") {
                     val codecs = listOf("auto", "h264", "hevc", "av1", "vp9")
                     val rates = listOf(0, 30, 60)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ChoiceGroup {
                         Choice(tr("Кодек"), listOf(tr("Авто"), "H.264", "H.265", "AV1", "VP9"),
                             codecs.indexOf(codec), Modifier.weight(1f)) { codec = codecs[it] }
                         Choice(tr("Частота кадров"), listOf(tr("Авто"), "30 FPS", "60 FPS"),
                             rates.indexOf(fps), Modifier.weight(1f)) { fps = rates[it] }
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (mode == "video") FilterChip(selected = subtitles, onClick = { subtitles = !subtitles }, label = { Text(tr("Субтитры")) })
                     if (mode != "image") {
                         FilterChip(selected = metadata, onClick = { metadata = !metadata }, label = { Text(tr("Метаданные")) })
@@ -515,18 +523,27 @@ private fun MediaOptions(media: JSONObject, auth: Boolean, enqueue: (JSONObject)
                         label = { Text(tr("Сохранить обложку отдельно")) })
                     if (media.optInt("count") > 1 || kind == "playlist") FilterChip(selected = collection, onClick = { collection = !collection }, label = { Text(tr("Весь плейлист / коллекция")) })
                 }
-                Button(onClick = { download(false) }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                Button(onClick = { download(false) }, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                     Icon(painterResource(R.drawable.ic_downloads), null)
                     Spacer(Modifier.width(8.dp))
                     Text(tr("Скачать"))
                 }
-                if (canSaveCover) {
-                    FilledTonalButton(onClick = { download(true) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(tr("Скачать только обложку"))
-                    }
+            }
+            if (canSaveCover) {
+                FilledTonalButton(onClick = { download(true) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(tr("Скачать только обложку"))
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChoiceGroup(content: @Composable FlowRowScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth < 280.dp || LocalDensity.current.fontScale > 1.25f) 1 else 2
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            maxItemsInEachRow = columns, content = content)
     }
 }
 
@@ -537,7 +554,7 @@ private fun Choice(label: String, values: List<String>, selected: Int, modifier:
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box {
             FilledTonalButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-                Text(values.getOrElse(selected) { values.firstOrNull().orEmpty() }, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(values.getOrElse(selected) { values.firstOrNull().orEmpty() }, modifier = Modifier.weight(1f))
                 Text("⌄")
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -907,7 +924,7 @@ private fun SettingsPage(core: CoreRepository, settings: JSONObject, sourceArray
                         FilterChip(settings.text("accent") == key, { update("accent" to key) }, { Text(label) })
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(colors.primary, colors.secondary, colors.tertiary, colors.primaryContainer, colors.surfaceContainerHighest).forEach {
                         Box(Modifier.size(39.dp).clip(RoundedCornerShape(15.dp)).background(it))
                     }
@@ -929,7 +946,7 @@ private fun SettingsPage(core: CoreRepository, settings: JSONObject, sourceArray
                 Choice(tr("Ограничение скорости"), rates.map { if (it == 0) tr("Без ограничения") else tr("%1 КБ/с", it) },
                     rates.indexOf(settings.optInt("rate")).coerceAtLeast(0), Modifier.fillMaxWidth()) { update("rate" to rates[it]) }
                 Text(tr("Папки сохранения"), style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                ChoiceGroup {
                     Choice(tr("Источник"), listOf(tr("Все источники")) + sources.map { it.second }, sourceIndex, Modifier.weight(1f)) { sourceIndex = it }
                     Choice(tr("Тип"), listOf(tr("Все типы"), tr("Видео"), tr("Аудио"), tr("Фото")), kindIndex, Modifier.weight(1f)) { kindIndex = it }
                 }

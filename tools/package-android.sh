@@ -12,8 +12,7 @@ if [[ ! -r "$key" || ! -r "$passfile" ]]; then
     exit 1
 fi
 
-"$root/tools/build-android.sh" "$@"
-"$root/android/gradlew" -p "$root/android" :app:assembleDebug :app:assembleRelease
+"$root/tools/build-android.sh" --packages "$@"
 mkdir -p "$output"
 version="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"/\1/p' "$root/android/app/build.gradle.kts")"
 release="$output/zuwwiks-downloader-$version-android-arm64-release.apk"

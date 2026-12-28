@@ -12,7 +12,7 @@ use model::{Config, Job, Options, OutputFile, Probe, Progress, Settings, Status}
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     fs,
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
@@ -42,6 +42,17 @@ struct Store {
     job_order_revision: u64,
     probe_revision: u64,
     settings_revision: u64,
+    log_revision: u64,
+    logs: VecDeque<LogEntry>,
+}
+
+#[derive(serde::Serialize)]
+struct LogEntry {
+    time: u64,
+    level: &'static str,
+    source: String,
+    message: String,
+    job: Option<u64>,
 }
 
 struct Shared {
@@ -63,7 +74,6 @@ const SOURCES: &[(&str, &str)] = &[
     ("youtube", "YouTube"),
     ("pinterest", "Pinterest"),
     ("soundcloud", "SoundCloud"),
-    ("spotify", "Spotify"),
     ("instagram", "Instagram"),
     ("tiktok", "TikTok"),
     ("x", "X / Twitter"),
@@ -123,6 +133,17 @@ fn session_service(source: &str) -> &str {
     } else {
         source
     }
+}
+
+fn source_label(url: &str) -> &'static str {
+    let source = source_key(url);
+    if source == "spotify" {
+        return "Spotify";
+    }
+    SOURCES
+        .iter()
+        .find(|(key, _)| *key == source)
+        .map_or("", |(_, label)| *label)
 }
 
 fn session_domains(source: &str) -> &'static [&'static str] {
@@ -334,6 +355,28 @@ impl Store {
         self.revision += 1;
         Ok(())
     }
+
+    fn log(&mut self, level: &'static str, source: &str, message: &str, job: Option<u64>) {
+        const LIMIT: usize = 200;
+        // Extractor diagnostics may contain signed media links or private share URLs.
+        let message = message
+            .split_whitespace()
+            .map(|word| if word.contains("://") { "[URL]" } else { word })
+            .collect::<Vec<_>>()
+            .join(" ");
+        if self.logs.len() == LIMIT {
+            self.logs.pop_back();
+        }
+        self.logs.push_front(LogEntry {
+            time: now_id(),
+            level,
+            source: source.into(),
+            message: message.chars().take(600).collect(),
+            job,
+        });
+        self.revision += 1;
+        self.log_revision = self.revision;
+    }
 }
 
 impl Engine {
@@ -412,6 +455,8 @@ impl Engine {
             job_order_revision: revision,
             probe_revision: revision,
             settings_revision: revision,
+            log_revision: 0,
+            logs: VecDeque::new(),
         };
         // Jobs interrupted before a commit are recovered from the completed directory.
         for job in &store.jobs {
@@ -482,6 +527,16 @@ impl Engine {
                 request.get("since").and_then(Value::as_u64),
                 request.get("incremental").and_then(Value::as_bool) == Some(true),
             )),
+            "logs" => Ok(json!(self.shared.store.lock().unwrap().logs)),
+            "clear_logs" => {
+                let mut store = self.shared.store.lock().unwrap();
+                if !store.logs.is_empty() {
+                    store.logs.clear();
+                    store.revision += 1;
+                    store.log_revision = store.revision;
+                }
+                Ok(json!({}))
+            }
             "probe" => {
                 let url = validate_url(string(request, "url")?)?;
                 let auth = request
@@ -660,6 +715,7 @@ impl Engine {
             "jobs": jobs, "partial_jobs": job_updates_since.is_some(),
             "sources": SOURCES,
             "revision": store.revision, "error": store.problem, "network": store.network,
+            "log_revision": store.log_revision,
             "connected": accounts.iter().any(|account| account["connected"] == true), "accounts": accounts,
             "account_importing": store.account_import.is_some(), "account_error": store.account_error,
             "busy": store.account_import.is_some() || store.probe.state == "loading" || !store.active.is_empty() || (store.network && store.jobs.iter().any(|job| job.status == Status::Queued)),
@@ -674,6 +730,7 @@ impl Engine {
     }
 
     fn probe(&self, url: Url, auth: bool) {
+        let source = source_label(url.as_str());
         let (id, stop, settings) = {
             let mut store = self.shared.store.lock().unwrap();
             if let Some(stop) = store.probe_cancel.take() {
@@ -689,6 +746,7 @@ impl Engine {
             };
             store.revision += 1;
             store.probe_revision = store.revision;
+            store.log("info", source, "Analyzing link", None);
             (store.probe_id, stop, store.settings.clone())
         };
         let shared = Arc::clone(&self.shared);
@@ -725,10 +783,21 @@ impl Engine {
             store.probe_cancel = None;
             match result {
                 Ok(media) => {
+                    if media.audio_preview_only {
+                        store.log(
+                            "warning",
+                            source,
+                            "SoundCloud only offers a preview for this track.",
+                            None,
+                        );
+                    } else {
+                        store.log("info", source, "Link analyzed", None);
+                    }
                     store.probe.state = "ready".into();
                     store.probe.media = Some(media);
                 }
                 Err(error) => {
+                    store.log("error", source, &error, None);
                     store.probe.state = "error".into();
                     store.probe.error = error;
                 }
@@ -756,7 +825,10 @@ impl Engine {
             })
             .ok_or("Analyze the link before downloading")?;
         if media.kind == "spotify" {
-            return Err("Choose an available audio source first".into());
+            return Err("Spotify links provide metadata and a link to listen on Spotify".into());
+        }
+        if media.audio_preview_only && options.mode != "thumbnail" {
+            return Err("SoundCloud only offers a preview for this track.".into());
         }
         if media.kind == "image" && options.mode != "image" && options.mode != "thumbnail" {
             return Err("Choose an image format for this collection".into());
@@ -1174,6 +1246,7 @@ fn worker_loop(shared: Arc<Shared>) {
                         }
                         let stop = Arc::new(AtomicBool::new(false));
                         store.active.insert(id, Arc::clone(&stop));
+                        store.log("info", source_label(&job.media.url), "Starting", Some(id));
                         break (job, stop, store.settings.clone());
                     }
                 }
@@ -1225,6 +1298,18 @@ fn worker_loop(shared: Arc<Shared>) {
             }
         }
         current.progress.speed = 0.0;
+        let source = source_label(&current.media.url);
+        let (level, message) = match current.status {
+            Status::Failed => ("error", current.error.as_str()),
+            Status::Completed if !current.warning.is_empty() => {
+                ("warning", current.warning.as_str())
+            }
+            Status::Completed => ("info", "Completed"),
+            Status::Cancelled => ("info", "Cancelled"),
+            Status::Paused => ("info", "Paused"),
+            _ => ("info", "Interrupted"),
+        };
+        store.log(level, source, message, Some(current.id));
         let cleanup = current.status == Status::Completed && publication_started(&current);
         match store.replace_job(current) {
             Ok(()) if cleanup => {
@@ -1602,6 +1687,16 @@ emit({"type":"done"})
         let finished = wait_for(&engine, &|s| s["jobs"][0]["status"] == "completed");
         let path = finished["jobs"][0]["files"][0]["path"].as_str().unwrap();
         assert_eq!(fs::read(path).unwrap(), b"fixture");
+        let logs = engine.request(&json!({"op":"logs"})).unwrap();
+        assert_eq!(logs[0]["message"], "Completed");
+        assert_eq!(logs[0]["job"], id);
+        engine.request(&json!({"op":"clear_logs"})).unwrap();
+        assert_eq!(engine.request(&json!({"op":"logs"})).unwrap(), json!([]));
+        let cleared_logs = engine
+            .request(&json!({"op":"snapshot", "since":finished["revision"], "incremental":true}))
+            .unwrap();
+        assert_ne!(cleared_logs["log_revision"], finished["log_revision"]);
+        assert_eq!(cleared_logs["jobs"], json!([]));
         drop(engine);
         let reopened = Engine::open(config).unwrap();
         let restored = reopened.snapshot();

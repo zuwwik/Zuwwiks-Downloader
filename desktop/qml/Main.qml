@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtQuick.Window
 
 ApplicationWindow {
     id: window
     required property var backend
-    width: 1160
-    height: 790
-    minimumWidth: 720
-    minimumHeight: 560
+    width: Math.min(1160, Screen.width || 1160, Screen.desktopAvailableWidth || 1160)
+    height: Math.min(790, Screen.height || 790, Screen.desktopAvailableHeight || 790)
+    minimumWidth: 480
+    minimumHeight: 400
     visible: true
     title: "Zuwwiks Downloader"
     property var colors: backend.colors.primary ? backend.colors : ({
@@ -32,7 +33,10 @@ ApplicationWindow {
     property string selectedMode: "video"
     property string lastUrl: ""
     property string message: ""
-    property bool wide: width >= 1050
+    readonly property bool wide: width >= 900
+    readonly property bool showRecent: width >= 1050
+    readonly property bool shortWindow: height < 530
+    readonly property var pageTitles: [qsTr("Главная"), qsTr("Загрузки"), qsTr("История"), qsTr("Настройки"), qsTr("Логи")]
     color: colors.surface
     font.family: "Inter"
     palette.window: colors.surface
@@ -141,59 +145,68 @@ ApplicationWindow {
             Layout.preferredWidth: wide ? 218 : 96
             Layout.fillHeight: true
             color: colors.surface_container_low
-            ColumnLayout {
+            ScrollView {
+                id: navScroll
                 anchors.fill: parent
-                anchors.margins: wide ? 16 : 10
-                spacing: 8
-                RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.topMargin: 12
-                    Layout.bottomMargin: 23
-                    spacing: 12
-                    Image {
-                        source: "qrc:/qt/qml/Zuwwiks/assets/icon.svg"
-                        Layout.preferredWidth: 46
-                        Layout.preferredHeight: 46
+                padding: wide ? 16 : 10
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ColumnLayout {
+                    width: navScroll.availableWidth
+                    spacing: shortWindow ? 4 : 8
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: shortWindow ? 8 : 12
+                        Layout.bottomMargin: shortWindow ? 10 : 23
+                        spacing: 12
+                        Image {
+                            source: "qrc:/qt/qml/Zuwwiks/assets/icon.svg"
+                            Layout.preferredWidth: shortWindow ? 38 : 46
+                            Layout.preferredHeight: shortWindow ? 38 : 46
+                        }
+                        ColumnLayout {
+                            visible: wide
+                            spacing: 2
+                            Label { text: "Zuwwiks"; color: colors.on_surface; font.pixelSize: 19; font.weight: Font.Bold }
+                            Label { text: "Downloader"; color: colors.on_surface_variant; font.pixelSize: 12 }
+                        }
                     }
-                    ColumnLayout {
-                        visible: wide
-                        spacing: 2
-                        Label { text: "Zuwwiks"; color: colors.on_surface; font.pixelSize: 19; font.weight: Font.Bold }
-                        Label { text: "Downloader"; color: colors.on_surface_variant; font.pixelSize: 12 }
-                    }
-                }
-                MButton {
-                    colors: window.colors
-                    text: wide ? qsTr("Новая ссылка") : ""
-                    glyph: "add"
-                    Layout.fillWidth: true
-                    implicitHeight: 55
-                    onClicked: { page = 0; urlField.text = ""; backend.invoke({op:"clear_probe"}); urlField.forceActiveFocus() }
-                }
-                Item { Layout.preferredHeight: 12 }
-                Repeater {
-                    model: [qsTr("Главная"), qsTr("Загрузки"), qsTr("История"), qsTr("Настройки")]
                     MButton {
-                        required property int index
-                        required property string modelData
                         colors: window.colors
-                        glyph: ["home", "download", "history", "settings"][index]
-                        text: wide ? modelData : ""
-                        tone: "text"
-                        selected: page === index
+                        text: wide ? qsTr("Новая ссылка") : ""
+                        Accessible.name: qsTr("Новая ссылка")
+                        glyph: "add"
                         Layout.fillWidth: true
-                        implicitHeight: 54
-                        ToolTip.visible: !wide && hovered
-                        ToolTip.text: modelData
-                        onClicked: page = index
+                        implicitHeight: shortWindow ? 44 : 55
+                        onClicked: { page = 0; urlField.text = ""; backend.invoke({op:"clear_probe"}); urlField.forceActiveFocus() }
+                    }
+                    Item { Layout.preferredHeight: shortWindow ? 3 : 12 }
+                    Repeater {
+                        model: window.pageTitles
+                        MButton {
+                            required property int index
+                            required property string modelData
+                            colors: window.colors
+                            glyph: ["home", "download", "history", "settings", "logs"][index]
+                            text: wide ? modelData : ""
+                            Accessible.name: modelData
+                            tone: "text"
+                            selected: page === index
+                            Layout.fillWidth: true
+                            implicitHeight: shortWindow ? 42 : 54
+                            ToolTip.visible: !wide && hovered
+                            ToolTip.text: modelData
+                            onClicked: page = index
+                        }
                     }
                 }
-                Item { Layout.fillHeight: true }
             }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             Layout.fillHeight: true
             Layout.margins: wide ? 30 : 20
             spacing: 20
@@ -202,7 +215,9 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Label {
                     Layout.fillWidth: true
-                    text: [qsTr("Главная"), qsTr("Загрузки"), qsTr("История"), qsTr("Настройки")][page]
+                    Layout.minimumWidth: 0
+                    text: pageTitles[page]
+                    wrapMode: Text.Wrap
                     color: colors.on_surface
                     font.pixelSize: 34
                     font.weight: Font.DemiBold
@@ -257,6 +272,7 @@ ApplicationWindow {
                                 id: homeScroll
                                 Layout.fillHeight: true
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 clip: true
                                 contentWidth: availableWidth
                                 ColumnLayout {
@@ -277,6 +293,8 @@ ApplicationWindow {
                                                 color: colors.on_primary_container
                                                 font.pixelSize: 29
                                                 font.weight: Font.DemiBold
+                                                Layout.fillWidth: true
+                                                wrapMode: Text.Wrap
                                             }
                                             Label {
                                                 text: qsTr("Видео, музыка и фотографии из любимых сервисов")
@@ -306,8 +324,9 @@ ApplicationWindow {
                                                 }
                                                 MButton { colors: window.colors; glyph: "copy"; tone: "tonal"; implicitHeight: 54; onClicked: backend.pasteLink(); ToolTip.visible: hovered; ToolTip.text: qsTr("Вставить") }
                                             }
-                                            RowLayout {
+                                            Flow {
                                                 Layout.fillWidth: true
+                                                spacing: 8
                                                 CheckBox {
                                                     id: accountCheck
                                                     visible: backend.state.connected === true
@@ -316,7 +335,6 @@ ApplicationWindow {
                                                     onToggled: useAccount = checked
                                                     palette.windowText: colors.on_primary_container
                                                 }
-                                                Item { Layout.fillWidth: true }
                                                 MButton {
                                                     colors: window.colors
                                                     glyph: "forward"
@@ -370,7 +388,7 @@ ApplicationWindow {
                                             RowLayout {
                                                 spacing: 15
                                                 Rectangle {
-                                                    Layout.preferredWidth: 124
+                                                    Layout.preferredWidth: preview.width < 410 ? 80 : 124
                                                     Layout.preferredHeight: 88
                                                     color: colors.secondary_container
                                                     radius: 18
@@ -388,16 +406,29 @@ ApplicationWindow {
                                             ColumnLayout {
                                                 visible: media && media.kind === "spotify"
                                                 Layout.fillWidth: true
-                                                Label { text: qsTr("Ссылка Spotify показывает сведения. Для загрузки вставьте ссылку на доступный источник."); Layout.fillWidth: true; wrapMode: Text.Wrap; color: colors.on_surface_variant }
-                                                Flow {
+                                                Label { text: qsTr("Офлайн-прослушивание музыки доступно в приложении Spotify с Premium."); Layout.fillWidth: true; wrapMode: Text.Wrap; color: colors.on_surface_variant }
+                                                MButton { colors: window.colors; text: qsTr("Открыть Spotify"); onClicked: backend.openPath(media.url) }
+                                            }
+                                            ColumnLayout {
+                                                visible: media?.audio_preview_only === true
+                                                Layout.fillWidth: true
+                                                Label {
+                                                    text: qsTr("SoundCloud предоставляет только отрывок этого трека.")
+                                                    color: colors.on_surface_variant
                                                     Layout.fillWidth: true
-                                                    spacing: 8
-                                                    MButton { colors: window.colors; text: qsTr("Открыть Spotify"); onClicked: backend.openPath(media.url) }
-                                                    MButton { colors: window.colors; text: qsTr("Найти на YouTube"); tone: "tonal"; onClicked: backend.openPath("https://www.youtube.com/results?search_query=" + encodeURIComponent(media.title)) }
+                                                    wrapMode: Text.Wrap
+                                                }
+                                                MButton {
+                                                    colors: window.colors
+                                                    visible: thumbnailAvailable()
+                                                    text: qsTr("Скачать только обложку")
+                                                    tone: "tonal"
+                                                    Layout.fillWidth: true
+                                                    onClicked: addDownload(true)
                                                 }
                                             }
                                             ColumnLayout {
-                                                visible: media && media.kind !== "spotify"
+                                                visible: media && media.kind !== "spotify" && !media.audio_preview_only
                                                 Layout.fillWidth: true
                                                 spacing: 13
                                                 RowLayout {
@@ -472,7 +503,7 @@ ApplicationWindow {
                                 }
                             }
                             Rectangle {
-                                visible: window.wide
+                                visible: window.showRecent
                                 Layout.preferredWidth: 310
                                 Layout.fillHeight: true
                                 color: colors.surface_container
@@ -542,6 +573,7 @@ ApplicationWindow {
                             }
                         }
                         SettingsPage { backend: window.backend; colors: window.colors }
+                        LogsPage { backend: window.backend; colors: window.colors }
                     }
                 }
             }

@@ -89,6 +89,16 @@ def format_summary(info):
     return formats
 
 
+def full_soundcloud_formats(info):
+    formats = info.get("formats") or []
+    return [item for item in formats
+            if not item.get("has_drm") and not (item.get("format_id") or "").endswith("_preview")]
+
+
+def is_soundcloud(info):
+    return (info.get("extractor_key") or "").lower().startswith("soundcloud")
+
+
 def video_probe(request):
     import yt_dlp
 
@@ -99,6 +109,13 @@ def video_probe(request):
     if not info:
         raise ValueError("No media was found")
     entries = info.get("entries")
+    soundcloud = is_soundcloud(info)
+    preview_only = False
+    if soundcloud and entries is None:
+        # The SoundCloud extractor labels snippets with the _preview suffix.
+        full_formats = full_soundcloud_formats(info)
+        preview_only = bool(info.get("formats")) and not full_formats
+        info["formats"] = full_formats
     items = []
     if entries is not None:
         for entry in entries:
@@ -115,10 +132,11 @@ def video_probe(request):
         "thumbnail": info.get("thumbnail") or "",
         "duration": info.get("duration") or 0,
         "source": info.get("extractor_key") or "Video",
-        "kind": ("audio" if str(info.get("extractor_key", "")).lower().startswith("soundcloud") else "playlist") if entries is not None else (
+        "kind": "audio" if soundcloud else "playlist" if entries is not None else (
             "audio" if info.get("vcodec") == "none" or
             (info.get("formats") and all(f.get("vcodec") == "none" for f in info["formats"]))
             else "video"),
+        "audio_preview_only": preview_only,
         "formats": format_summary(info),
         "items": items,
         "count": info.get("playlist_count") or len(items),
@@ -228,7 +246,18 @@ def probe(request):
 
 def download_video(request):
     import yt_dlp
+    from yt_dlp.postprocessor.common import PostProcessor
     from yt_dlp.postprocessor.embedthumbnail import EmbedThumbnailPP
+    from yt_dlp.utils import ExtractorError
+
+    class FullSoundCloudAudio(PostProcessor):
+        def run(self, media):
+            if is_soundcloud(media):
+                formats = full_soundcloud_formats(media)
+                if media.get("formats") and not formats:
+                    raise ExtractorError("SoundCloud only offers a preview for this track.", expected=True)
+                media["formats"] = formats
+            return [], media
 
     class EmbedCover(EmbedThumbnailPP):
         def run(self, media):
@@ -315,6 +344,8 @@ def download_video(request):
     settings["writethumbnail"] = bool(embed_cover or separate_cover) and not request.get("gallery_video")
     settings["postprocessors"] = postprocessors
     with yt_dlp.YoutubeDL(settings) as ydl:
+        if not preview_only:
+            ydl.add_post_processor(FullSoundCloudAudio(ydl), when="pre_process")
         if embed_cover and not request.get("gallery_video"):
             ydl.add_post_processor(EmbedCover(ydl, already_have_thumbnail=separate_cover))
         code = ydl.download([request.get("download_url") or request["url"]])

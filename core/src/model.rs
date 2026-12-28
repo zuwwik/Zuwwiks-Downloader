@@ -163,6 +163,7 @@ pub struct Media {
     pub duration: f64,
     pub source: String,
     pub kind: String,
+    pub audio_preview_only: bool,
     pub formats: Vec<Format>,
     pub items: Vec<MediaItem>,
     pub count: usize,

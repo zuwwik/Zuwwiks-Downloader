@@ -11,8 +11,8 @@ android {
         applicationId = "com.zuwwiks.downloader"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.3.5"
+        versionCode = 9
+        versionName = "0.3.6"
         ndk {
             abiFilters += "arm64-v8a"
         }

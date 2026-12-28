@@ -142,7 +142,7 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
         Rectangle {
-            Layout.preferredWidth: wide ? 232 : 96
+            Layout.preferredWidth: wide ? Math.max(232, Math.ceil(navContent.implicitWidth + navScroll.leftPadding + navScroll.rightPadding)) : 96
             Layout.fillHeight: true
             color: colors.surface_container_low
             ScrollView {
@@ -153,6 +153,7 @@ ApplicationWindow {
                 contentWidth: availableWidth
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                 ColumnLayout {
+                    id: navContent
                     width: navScroll.availableWidth
                     spacing: shortWindow ? 4 : 8
                     RowLayout {
